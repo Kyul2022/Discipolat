@@ -17,12 +17,26 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: ${{ vars.SUPABASE_URL }}
+      SUPABASE_ANON_KEY: ${{ vars.SUPABASE_ANON_KEY }}
     steps:
       - uses: actions/checkout@v5
+      - name: Préparer le site
+        run: |
+          set -euo pipefail
+          mkdir -p _site/icons
+          cp index.html classique.html sw.js manifest.webmanifest .nojekyll _site/
+          cp icons/* _site/icons/
+          # Variables du dépôt (Settings → Secrets and variables → Actions → Variables).
+          # Écrites dans le site publié, jamais affichées dans les journaux.
+          jq -rn --arg url "$SUPABASE_URL" --arg key "$SUPABASE_ANON_KEY" \
+            '"window.DISCIPOLAT_SUPABASE_URL = \($url | @json);\nwindow.DISCIPOLAT_SUPABASE_ANON_KEY = \($key | @json);\n"' \
+            > _site/config.js
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
-          path: .
+          path: _site
 
   deploy:
     needs: build

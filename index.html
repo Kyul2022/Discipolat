@@ -12,17 +12,6 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&amp;family=Nunito:wght@400;600;700;800;900&amp;display=swap" rel="stylesheet" media="print" onload="this.media='all'">
-<script>
-  // Mode classique (ancienne ouverture dans Google) retenu sur cet appareil pour quelques heures :
-  // on y va tout de suite, sans afficher la page directe.
-  (function(){
-    if (window.google && google.script) return;
-    try {
-      var t = Number(localStorage.getItem('discipolat_classique') || 0);
-      if (t && Date.now() - t < 6 * 3600 * 1000) location.replace('classique.html' + location.search);
-    } catch(e) {}
-  })();
-</script>
 <style>
   :root{
     --bg:#F6F1FF; --surface:#FFFFFF; --surface-2:#EEE5FF;
@@ -789,7 +778,8 @@
 </div>
 
 <div id="toastHost"></div>
-
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/dist/umd/supabase.js"></script>
+<script src="config.js"></script>
 <script>
   var JOURS = ['Lun','Mar','Mer','Jeu','Ven','Sam','Dim'];
   var JOUR_LETTRE = ['L','M','M','J','V','S','D'];
@@ -849,57 +839,99 @@
   var appelsEnCours = 0;
   function occupe(delta){ appelsEnCours += delta; el('busyBar').hidden = appelsEnCours <= 0; }
   /*
-   * La page fonctionne à deux endroits :
-   *  - dans Apps Script (ancienne adresse …/exec) : appels par google.script.run ;
-   *  - sur GitHub (sans bandeau Google) : appels en POST vers le script (doPost).
+   * Les données passent par Supabase (clé anon seulement). L'adresse et la clé
+   * arrivent dans config.js au moment de la publication ; elles ne sont pas dans la page.
+   * Le code à 4 chiffres reste le code Discipolat. Auth ne sert qu'à la session.
    */
-  var APP_URL = 'https://script.google.com/macros/s/AKfycbyNXdW6FmBmK3yr0oQWpCBfAk-rrKkz0bv8WBuYwyqLxZ48hFlXCiCqFenPh23TQhwQ/exec';
-  var EN_APPS_SCRIPT = !!(window.google && google.script && google.script.run);
-  function appelServeur(name, args){
-    if (EN_APPS_SCRIPT) return new Promise(function(resolve, reject){
-      var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(reject);
-      r[name].apply(r, args);
+  var sb = null;
+  var motifArret = '';
+  (function(){
+    var url = String(window.DISCIPOLAT_SUPABASE_URL || '');
+    var key = String(window.DISCIPOLAT_SUPABASE_ANON_KEY || '');
+    if (!url || !key) {
+      motifArret = 'Discipolat n\'est pas encore relié. Prévenez le superviseur.';
+      return;
+    }
+    if (typeof supabase === 'undefined' || !supabase.createClient) {
+      motifArret = 'Connexion impossible. Vérifiez votre connexion internet et réessayez.';
+      return;
+    }
+    sb = supabase.createClient(url, key, {
+      auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storage: window.localStorage }
     });
-    return fetch(APP_URL, { method: 'POST', body: JSON.stringify({ fn: name, args: args }) })
-      .catch(function(){ throw erreurReseau('Connexion impossible. Vérifiez votre connexion internet et réessayez.'); })
-      .then(function(rep){
-        if (!rep.ok) throw erreurReseau('Le serveur ne répond pas (' + rep.status + '). Réessayez dans un instant.');
-        return rep.json().catch(function(){ throw erreurReseau('Réponse inattendue du serveur. Réessayez dans un instant.'); });
-      })
-      .then(function(j){
-        if (!j || typeof j.ok !== 'boolean') throw erreurReseau('Réponse inattendue du serveur. Réessayez dans un instant.');
-        directOk();
-        if (!j.ok) throw new Error(j.error);
-        return j.result;
-      });
-  }
-  /*
-   * Ouverture directe (sans Google autour) : la page s'affiche tout de suite depuis le
-   * téléphone, seules les données passent par le script. Si, sur cet appareil, le script
-   * n'a encore jamais répondu en direct (ancien déploiement sans doPost, réseau qui bloque…),
-   * on bascule tout seul vers l'ouverture classique (classique.html) au lieu de rester bloqué.
-   */
-  var CLE_DIRECT = 'discipolat_direct_ok', CLE_CLASSIQUE = 'discipolat_classique';
-  var directConfirme = false;
-  try { directConfirme = !!localStorage.getItem(CLE_DIRECT); } catch(e) {}
-  function directOk(){
-    if (directConfirme) return;
-    directConfirme = true;
-    try { localStorage.setItem(CLE_DIRECT, '1'); localStorage.removeItem(CLE_CLASSIQUE); } catch(e) {}
-  }
+  })();
   function erreurReseau(msg){ var e = new Error(msg); e.reseau = true; return e; }
-  function basculerClassique(){
-    try { localStorage.setItem(CLE_CLASSIQUE, String(Date.now())); } catch(e) {}
-    location.replace('classique.html' + location.search);
+  function messageAuth(err){
+    var m = (err && err.message) || '';
+    if (!m || /fetch|network|Failed to fetch|Load failed|NetworkError/i.test(m))
+      return 'Connexion impossible. Vérifiez votre connexion internet et réessayez.';
+    if (/email not confirmed|invalid api key|Invalid API key|JWT/i.test(m))
+      return 'Discipolat n\'arrive pas à ouvrir la session. Prévenez le superviseur.';
+    if (/https?:|supabase|anon/i.test(m))
+      return 'Discipolat n\'arrive pas à joindre le serveur. Prévenez le superviseur.';
+    return m;
+  }
+  function motDePasse(){
+    var b = new Uint8Array(24), s = '', i;
+    crypto.getRandomValues(b);
+    for (i = 0; i < b.length; i++) s += ('0' + b[i].toString(16)).slice(-2);
+    return s;
+  }
+  function appeler(name, args){
+    return sb.rpc('appel', { fn: name, args: args }).then(function(rep){
+      if (rep.error) throw new Error(messageAuth(rep.error));
+      var j = rep.data;
+      if (!j || typeof j.ok !== 'boolean') throw erreurReseau('Réponse inattendue du serveur. Réessayez dans un instant.');
+      if (!j.ok) throw new Error(j.error || 'Action impossible.');
+      return j.result;
+    }, function(){
+      throw erreurReseau('Connexion impossible. Vérifiez votre connexion internet et réessayez.');
+    });
+  }
+  function avecCompte(email, password, meta){
+    return sb.auth.signOut().catch(function(){}).then(function(){
+      return sb.auth.signUp({ email: email, password: password, options: { data: meta } });
+    }).then(function(rep){
+      if (rep.error) throw new Error(messageAuth(rep.error));
+      if (rep.data && rep.data.session) return;
+      return sb.auth.signInWithPassword({ email: email, password: password }).then(function(r2){
+        if (r2.error) throw new Error(messageAuth(r2.error));
+      });
+    });
+  }
+  function avecMotDePasse(email, password){
+    return sb.auth.signOut().catch(function(){}).then(function(){
+      return sb.auth.signInWithPassword({ email: email, password: password });
+    }).then(function(rep){
+      if (rep.error) throw new Error(messageAuth(rep.error));
+    });
+  }
+  function connecter(name, args){
+    return appeler(name, args).then(function(res){
+      var auth = res && res.auth;
+      if (auth) delete res.auth;
+      if (!auth || !auth.email) return res;
+      var suite = auth.mode === 'signup'
+        ? avecCompte(auth.email, motDePasse(), { nonce: auth.nonce, kind: 'superviseur' })
+        : avecMotDePasse(auth.email, auth.password);
+      auth.password = '';
+      return suite.then(function(){ return res; });
+    });
+  }
+  function inscrireCompte(args){
+    return appeler('preparerInscription', args).then(function(prep){
+      if (!prep || !prep.email || !prep.nonce) throw new Error('Inscription incomplète. Recommencez.');
+      return avecCompte(prep.email, motDePasse(), { nonce: prep.nonce, kind: 'disciple' });
+    }).then(function(){ return appeler('ouvrirSession', []); });
   }
   function call(name){
     var args = Array.prototype.slice.call(arguments, 1);
+    if (!sb) return Promise.reject(new Error(motifArret || 'Discipolat n\'est pas encore relié. Prévenez le superviseur.'));
     occupe(1);
-    return appelServeur(name, args).then(function(v){ occupe(-1); return v; }, function(e){
-      occupe(-1);
-      if (e && e.reseau && !EN_APPS_SCRIPT && !directConfirme && navigator.onLine !== false) { basculerClassique(); return new Promise(function(){}); }
-      throw e;
-    });
+    var p = name === 'inscrire' ? inscrireCompte(args)
+      : (name === 'connexionTelephone' || name === 'loginOrRegister') ? connecter(name, args)
+      : appeler(name, args);
+    return p.then(function(v){ occupe(-1); return v; }, function(e){ occupe(-1); throw e; });
   }
   function toast(msg, err){
     var host = el('toastHost'); host.innerHTML = '';
@@ -958,6 +990,12 @@
   function topbar(name, hello){ show('topbar'); el('topName').textContent = name; el('topHello').textContent = hello; setAvatar(el('topAvatar'), name); }
 
   function boot(){
+    if (!sb) {
+      el('loadingText').textContent = motifArret || 'Discipolat n\'est pas encore relié. Prévenez le superviseur.';
+      hide('loadingRetry');
+      goto('view-loading');
+      return;
+    }
     if (session && session.role === 'admin') { topbar('Superviseur', 'Espace'); loadAdmin(0); return; }
     if (session) { chargement(); routeDisciple(); return; }
     hide('topbar'); goto('view-select');
@@ -985,6 +1023,7 @@
     else showWait(s.statut);
   }
   function logout(){
+    if (sb) sb.auth.signOut().catch(function(){});
     try { localStorage.removeItem(SESSION_KEY); } catch(e) {}
     session = null; dHistory = null; badgesBefore = null; dWeek = null; autresModifies = false;
     ['detailOverlay','statusOverlay','recapOverlay'].forEach(hide);
@@ -2336,30 +2375,20 @@
    */
   var CLE_ESPACE = 'discipolat_espace';
   function majLienSuperviseur(){ el('adminLinkRow').hidden = !espaceSuperviseur; }
-  if (EN_APPS_SCRIPT) {
-    try {
-      google.script.url.getLocation(function(loc){
-        espaceSuperviseur = (loc && loc.parameter && loc.parameter.espace) || '';
-        majLienSuperviseur();
-      });
-    } catch(e) {}
-  } else {
-    var m = /[?&]espace=([^&#]+)/.exec(location.search);
-    try {
-      if (m) localStorage.setItem(CLE_ESPACE, decodeURIComponent(m[1]));
-      espaceSuperviseur = localStorage.getItem(CLE_ESPACE) || '';
-    } catch(e) { espaceSuperviseur = m ? decodeURIComponent(m[1]) : ''; }
-    majLienSuperviseur();
-    // Application installable : la page s'ouvre depuis le téléphone et se met à jour en arrière-plan (voir sw.js)
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
-    }
+  var m = /[?&]espace=([^&#]+)/.exec(location.search);
+  try {
+    if (m) localStorage.setItem(CLE_ESPACE, decodeURIComponent(m[1]));
+    espaceSuperviseur = localStorage.getItem(CLE_ESPACE) || '';
+  } catch(e) { espaceSuperviseur = m ? decodeURIComponent(m[1]) : ''; }
+  majLienSuperviseur();
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', function(){ navigator.serviceWorker.register('sw.js').catch(function(){}); });
   }
-  if (!EN_APPS_SCRIPT && !directConfirme && !session) {
-    // Tout premier lancement ici : on vérifie une fois (appel léger) que le script répond en direct.
-    chargement(); el('loadingText').textContent = 'Ouverture…';
-    call('getProgrammesEglise', '').then(boot, function(e){ showErr(e); chargementEchoue(boot); });
-  } else boot();
+  if (!sb) boot();
+  else sb.auth.getSession().then(function(r){
+    if (!r.data || !r.data.session) session = null;
+    boot();
+  }, function(){ boot(); });
 </script>
 </body>
 </html>

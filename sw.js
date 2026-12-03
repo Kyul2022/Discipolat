@@ -1,6 +1,7 @@
-// Garde la page de Discipolat en mémoire pour qu'elle s'ouvre tout de suite.
-// Les données, elles, viennent toujours d'Apps Script (en ligne).
-var CACHE = 'pages-discipolat-v1';
+// Garde la coquille de Discipolat en mémoire pour qu'elle s'ouvre tout de suite.
+// Les données viennent de Supabase, toujours en ligne. config.js n'est pas mis en mémoire :
+// il porte l'adresse publiée et doit suivre le dernier déploiement.
+var CACHE = 'pages-discipolat-v2';
 var FILES = [
   'index.html',
   'classique.html',
@@ -31,6 +32,7 @@ self.addEventListener('activate', function(event) {
 self.addEventListener('fetch', function(event) {
   var url = new URL(event.request.url);
   if (event.request.method !== 'GET' || url.origin !== location.origin) return;
+  if (url.pathname.slice(url.pathname.lastIndexOf('/') + 1) === 'config.js') return;
   // Seulement la coquille Discipolat elle-même : les autres applications du site
   // (infinity-planner/, skin-analyzer/…) ont leurs propres fichiers et leur propre mémoire.
   var chemin = url.pathname.slice(new URL(self.registration.scope).pathname.length);

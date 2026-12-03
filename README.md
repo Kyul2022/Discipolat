@@ -6,18 +6,42 @@ Suivi des disciples : inscription, présences aux programmes, suivi hebdomadaire
 
 | Partie | Fichiers | Où elle tourne |
 |---|---|---|
-| **Coquille installable** (icône sur le téléphone, ouverture hors ligne) | `index.html`, `classique.html`, `sw.js`, `manifest.webmanifest`, `icons/` | GitHub Pages : https://kyul2022.github.io/Discipolat/ |
-| **Application** (écrans et logique) | `discipolat/*.gs`, `discipolat/Index.html` | Google Apps Script, données dans un Google Sheet |
+| **Page** (icône sur le téléphone, ouverture hors ligne de la coquille) | `index.html`, `classique.html`, `sw.js`, `manifest.webmanifest`, `icons/`, `config.js` | GitHub Pages : https://kyul2022.github.io/Discipolat/ |
+| **Données** | `supabase/migrations/` | Postgres (Supabase). La page appelle la fonction `appel` avec la clé anonyme. |
+| **Ancien script** | `discipolat/*.gs`, `discipolat/Index.html` | Reste dans le dépôt. La page ne l'appelle plus, et la publication Pages ne l'envoie pas. |
 
-L'ancienne version (dépôt `discipolat`) renvoyait vers Vercel ; celle-ci reste sur GitHub Pages.
+`classique.html` renvoie vers `index.html`.
+
+Le code à 4 chiffres reste celui du disciple ou du superviseur. Il n'est pas le mot de passe du compte de connexion : ce mot de passe est un secret à usage unique, créé à chaque entrée, que la page ne montre pas.
 
 **Attention :** `github.io` est bloqué chez certains opérateurs mobiles. Si un disciple n'arrive pas à ouvrir l'application, c'est la première chose à vérifier (essayer en Wi-Fi ou avec un autre opérateur).
 
+## Relier la base
+
+La page ne contient ni adresse ni clé. Au moment de la publication, GitHub Actions écrit `config.js` à partir des **variables** du dépôt. C'est vous qui mettez les valeurs, dans **Settings → Secrets and variables → Actions → Variables** :
+
+- `SUPABASE_URL`
+- `SUPABASE_ANON_KEY`
+
+Ne les commitez pas. La page n'utilise que la clé anonyme.
+
+`SUPABASE_SERVICE_ROLE` n'est pas utilisé. Ne la mettez pas dans la page. Si un traitement serveur en a besoin un jour, ce sera un **secret** GitHub Actions de ce nom, jamais une variable lue par la page.
+
+Puis, une fois, dans le projet Supabase :
+
+1. Ouvrez l'éditeur SQL et exécutez `supabase/migrations/20261203230000_discipolat.sql`.
+2. Toujours dans l'éditeur, connecté comme `postgres` : `select public.definir_cle_superviseur('une cle d au moins 8 caracteres');`
+3. Dans Authentication → Providers → Email, désactivez **Confirm email**. Sinon l'inscription ne reçoit pas de session.
+4. Ouvrez l'application avec `?espace=` suivi de cette clé, une seule fois, sur le téléphone du superviseur. Le premier code à 4 chiffres devient le code superviseur.
+
+Les semaines et la clôture du dimanche à 20 h utilisent le fuseau **Africa/Douala**.
+
+Sur un projet Supabase déjà utilisé par d'autres applications, ces tables ne doivent pas déjà exister : `disciples`, `suivi`, `presences`, `programmes`, `parametres`, `reglages`, `absences`, `historique_statuts`, `corrections`.
+
 ## Mettre à jour
 
-- **Coquille** : chaque modification de `main` est publiée sur GitHub Pages par `.github/workflows/pages.yml`.
-- **Application Apps Script** : `ADRESSE_PAGE` (dans `Connexion.gs`) pointe vers l'adresse GitHub Pages ci-dessus. Copier les fichiers de `discipolat/` dans le projet Apps Script, puis **Déployer → Gérer les déploiements → crayon → Nouvelle version** (ne pas créer un nouveau déploiement : l'adresse changerait).
+Chaque modification de `main` est publiée sur GitHub Pages par `.github/workflows/pages.yml`. Le site publié contient la page, pas les fichiers `.gs`.
 
 ## Historique
 
-Ce dépôt reprend, avec leur historique, les fichiers de Discipolat du dépôt `mireillembonda-coder/discipolat` (branche `gh-pages`), sans les autres applications qui y étaient rangées.
+Ce dépôt reprend, avec leur historique, les fichiers de Discipolat du dépôt `mireillembonda-coder/discipolat` (branche `gh-pages`), sans les autres applications qui y étaient rangées. Les données étaient dans un Google Sheet lu par Apps Script. La page lit maintenant Postgres.
