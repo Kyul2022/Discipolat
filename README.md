@@ -25,7 +25,19 @@ La page ne contient ni adresse ni clé. Au moment de la publication, GitHub Acti
 
 Ne les commitez pas. La page n'utilise que la clé anonyme.
 
-`SUPABASE_SERVICE_ROLE` n'est pas utilisé. Ne la mettez pas dans la page. Si un traitement serveur en a besoin un jour, ce sera un **secret** GitHub Actions de ce nom, jamais une variable lue par la page.
+`SUPABASE_SERVICE_ROLE` ne va pas dans la page. C'est un **secret** GitHub Actions (Settings → Secrets and variables → Actions → Secrets), utilisé seulement par le script d'import. Ne le commitez pas et ne le collez pas dans le chat.
+
+## Copier les lignes du classeur
+
+Le classeur n'est pas public : l'export CSV répond 401. Deux fichiers SQL sont à exécuter dans l'éditeur (le schéma, puis `supabase/migrations/20261204091000_import_feuille.sql`). Ensuite, sur votre machine, avec les valeurs seulement dans l'environnement :
+
+```bash
+SHEET_ID=… SUPABASE_URL=… SUPABASE_SERVICE_ROLE=… node scripts/importer-feuille.mjs
+```
+
+`SHEET_ID` est celui déjà utilisé par Apps Script. S'il reste illisible, exportez les 9 onglets en CSV (`Disciples.csv`, `Suivi.csv`, `Presences.csv`, `Programmes.csv`, `Parametres.csv`, `Reglages.csv`, `Absences.csv`, `Historique_Statuts.csv`, `Corrections.csv`) et lancez avec `SHEET_CSV_DIR` à la place de `SHEET_ID`.
+
+Le script reprend les hash de code tels quels (le code à 4 chiffres continue de marcher) et ignore la colonne Jeton. `--compter` affiche les totaux sans écrire. Les semaines déjà enregistrées gardent leur score. Un second lancement met à jour les mêmes lignes.
 
 Puis, une fois, dans le projet Supabase :
 
