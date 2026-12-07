@@ -68,6 +68,16 @@ export function telephoneCm(p) {
   return /^6\d{8}$/.test(c) ? c : '';
 }
 
+/** Même règle que private.email_import. Un numéro hors format est gardé tel quel. */
+export function emailDisciple(telephone, id) {
+  const tel = telephoneCm(telephone);
+  if (tel) return 'd' + tel + '@auth.discipolat.invalid';
+  const digits = String(telephone || '').replace(/\D/g, '');
+  const local = digits || String(id || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  if (!local) throw new Error('Numéro vide pour ' + (id || 'un disciple') + '.');
+  return 'd' + local + '@auth.discipolat.invalid';
+}
+
 function cell(row, nom) {
   return String(row[nom] == null ? '' : row[nom]).replace(/^'+/, '').trim();
 }
@@ -187,14 +197,57 @@ function exiger(nom) {
   return String(v).trim();
 }
 
+function rediger(texte, cle) {
+  let s = String(texte || '');
+  if (cle) s = s.split(cle).join('[clef]');
+  const adresse = process.env.SUPABASE_URL || '';
+  if (adresse) s = s.split(adresse).join('[adresse]');
+  return s
+    .replace(/eyJ[A-Za-z0-9._-]+/g, '[clef]')
+    .replace(/[A-Za-z0-9._%+-]+@auth\.discipolat\.invalid/gi, '[compte]')
+    .replace(/(?<!\d)\d{6,12}(?!\d)/g, '[numero]');
+}
+
+async function appel(cible, options) {
+  try {
+    return await fetch(cible, options);
+  } catch (e) {
+    throw new Error('Le projet Supabase ne répond pas.');
+  }
+}
+
+async function verifierSchema(url, cle) {
+  const base = url.replace(/\/$/, '');
+  const headers = { apikey: cle, authorization: 'Bearer ' + cle, accept: 'application/json' };
+  const table = await appel(base + '/rest/v1/disciples?select=id&limit=0', { headers });
+  const tableBody = await table.text();
+  if (table.status === 401 || table.status === 403) {
+    throw new Error('Accès refusé. Le secret de service ne convient pas.');
+  }
+  if (table.status === 404 || /PGRST205|Could not find the table/i.test(tableBody)) {
+    throw new Error('Les tables Discipolat sont absentes. Dans l\'éditeur SQL, exécutez dans l\'ordre supabase/migrations/20261203230000_discipolat.sql puis supabase/migrations/20261204091000_import_feuille.sql. Le premier n\'est pas idempotent : ne le relancez pas si les tables existent déjà. Le second peut être relancé.');
+  }
+  if (!table.ok) throw new Error('Lecture des tables refusée (' + table.status + ').');
+  const fn = await appel(base + '/rest/v1/rpc/importer_feuille', {
+    method: 'POST',
+    headers: { ...headers, 'content-type': 'application/json' },
+    body: '{"p":null}'
+  });
+  const fnBody = await fn.text();
+  if (fn.status === 404 || /PGRST202|Could not find the function/i.test(fnBody)) {
+    throw new Error('La fonction d\'import est absente. Exécutez supabase/migrations/20261204091000_import_feuille.sql dans l\'éditeur SQL. Ce fichier est idempotent.');
+  }
+  if (!/Import vide/.test(fnBody)) {
+    throw new Error('Import indisponible (' + fn.status + '). ' + rediger(fnBody, cle).slice(0, 180));
+  }
+}
+
 async function creerComptes(url, cle, disciples) {
   let crees = 0;
   let deja = 0;
   for (const d of disciples) {
-    const tel = telephoneCm(d.telephone);
-    if (!tel) throw new Error('Numéro illisible pour ' + (d.id || 'un disciple') + '.');
-    const email = 'd' + tel + '@auth.discipolat.invalid';
-    const rep = await fetch(url.replace(/\/$/, '') + '/auth/v1/admin/users', {
+    const email = emailDisciple(d.telephone, d.id);
+    const rep = await appel(url.replace(/\/$/, '') + '/auth/v1/admin/users', {
       method: 'POST',
       headers: {
         apikey: cle,
@@ -239,8 +292,9 @@ async function main() {
   if (url.includes('ituvmqlwvypsbkbmeyfg')) {
     throw new Error('Ce projet Supabase n\'est pas celui de Discipolat. Choisissez le projet de l\'application.');
   }
+  await verifierSchema(url, cle);
   const auth = await creerComptes(url, cle, data.disciples);
-  const rep = await fetch(url.replace(/\/$/, '') + '/rest/v1/rpc/importer_feuille', {
+  const rep = await appel(url.replace(/\/$/, '') + '/rest/v1/rpc/importer_feuille', {
     method: 'POST',
     headers: {
       apikey: cle,
@@ -251,16 +305,20 @@ async function main() {
   });
   const corps = await rep.text();
   if (!rep.ok) {
-    const detail = corps.replace(/eyJ[A-Za-z0-9._-]+/g, '[clef]').replaceAll(cle, '[clef]');
-    throw new Error('Import refusé (' + rep.status + '). ' + detail.slice(0, 180));
+    throw new Error('Import refusé (' + rep.status + '). ' + rediger(corps, cle).slice(0, 180));
   }
-  console.log(JSON.stringify({ comptes: auth, ecrits: JSON.parse(corps) }));
+  const recu = JSON.parse(corps);
+  const ecrits = {};
+  for (const nom of ['disciples', 'suivi', 'presences', 'programmes', 'parametres', 'reglages', 'secrets', 'absences', 'historique_statuts', 'corrections']) {
+    ecrits[nom] = Number(recu[nom]) || 0;
+  }
+  console.log(JSON.stringify({ comptes: { crees: auth.crees, deja: auth.deja }, ecrits }));
 }
 
 const lance = process.argv[1] && process.argv[1].endsWith('importer-feuille.mjs');
 if (lance) {
   main().catch((e) => {
-    console.error(e && e.message ? e.message : 'Import impossible.');
+    console.error(rediger(e && e.message ? e.message : 'Import impossible.', process.env.SUPABASE_SERVICE_ROLE || ''));
     process.exit(e && e.code === 'SHEET_PRIVE' ? 2 : 1);
   });
 }

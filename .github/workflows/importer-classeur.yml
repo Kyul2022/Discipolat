@@ -1,0 +1,39 @@
+name: Importer le classeur
+
+# Déclenchement manuel, et seulement une fois ce fichier sur main.
+# Ne publie pas la page et n'écrit aucune clé.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  importer:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_URL: ${{ vars.SUPABASE_URL || secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE: ${{ secrets.SUPABASE_SERVICE_ROLE }}
+      SHEET_ID: 1P6kgggbo2MYv_9yWq9-MYWEb9NDa2eqf-HJd3rWu9L4
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Uniquement sur main
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "L'import ne se lance que sur main."
+            exit 1
+          fi
+      - name: Accès présents
+        run: |
+          set -euo pipefail
+          if [ -z "${SUPABASE_URL}" ] || [ -z "${SUPABASE_SERVICE_ROLE}" ]; then
+            echo "Il manque SUPABASE_URL (variable du dépôt, sinon secret) ou SUPABASE_SERVICE_ROLE (secret)."
+            exit 1
+          fi
+      - name: Copier les onglets
+        run: node scripts/importer-feuille.mjs

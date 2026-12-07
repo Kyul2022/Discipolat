@@ -29,22 +29,23 @@ Ne les commitez pas. La page n'utilise que la clé anonyme.
 
 ## Copier les lignes du classeur
 
-Le classeur n'est pas public : l'export CSV répond 401. Deux fichiers SQL sont à exécuter dans l'éditeur (le schéma, puis `supabase/migrations/20261204091000_import_feuille.sql`). Ensuite, sur votre machine, avec les valeurs seulement dans l'environnement :
+Une fois les deux fichiers SQL exécutés dans l'éditeur, lancez l'action **Importer le classeur** (onglet Actions, sur `main`). Elle lit les 9 onglets et appelle `scripts/importer-feuille.mjs`. Elle ne publie pas la page.
 
-```bash
-SHEET_ID=… SUPABASE_URL=… SUPABASE_SERVICE_ROLE=… node scripts/importer-feuille.mjs
-```
+Dans les réglages du dépôt, sans coller les valeurs ici :
 
-`SHEET_ID` est celui déjà utilisé par Apps Script. S'il reste illisible, exportez les 9 onglets en CSV (`Disciples.csv`, `Suivi.csv`, `Presences.csv`, `Programmes.csv`, `Parametres.csv`, `Reglages.csv`, `Absences.csv`, `Historique_Statuts.csv`, `Corrections.csv`) et lancez avec `SHEET_CSV_DIR` à la place de `SHEET_ID`.
+- `SUPABASE_URL` : variable Actions, ou à défaut le secret du même nom
+- `SUPABASE_SERVICE_ROLE` : secret Actions
 
-Le script reprend les hash de code tels quels (le code à 4 chiffres continue de marcher) et ignore la colonne Jeton. `--compter` affiche les totaux sans écrire. Les semaines déjà enregistrées gardent leur score. Un second lancement met à jour les mêmes lignes.
+Si l'un manque, l'action s'arrête sans afficher la valeur. Si les tables n'existent pas, elle le dit et n'applique pas le SQL. `20261203230000_discipolat.sql` n'est pas idempotent : ne le relancez pas si les tables existent. `20261204091000_import_feuille.sql` peut être relancé.
+
+Les hash de code sont repris tels quels. La colonne Jeton, y compris `AdminJeton`, est ignorée. `SeuilActif`, `SeuilCritique`, `SemainesEssai` et `SemainesZone` vont dans `reglages`. `AdminPinHash`, `AdminPinSalt` et `CleSuperviseur` vont seulement dans `private.secrets`. Un numéro qui n'est pas au format camerounais est copié tel qu'il est dans le classeur.
 
 Puis, une fois, dans le projet Supabase :
 
-1. Ouvrez l'éditeur SQL et exécutez `supabase/migrations/20261203230000_discipolat.sql`.
-2. Toujours dans l'éditeur, connecté comme `postgres` : `select public.definir_cle_superviseur('une cle d au moins 8 caracteres');`
-3. Dans Authentication → Providers → Email, désactivez **Confirm email**. Sinon l'inscription ne reçoit pas de session.
-4. Ouvrez l'application avec `?espace=` suivi de cette clé, une seule fois, sur le téléphone du superviseur. Le premier code à 4 chiffres devient le code superviseur.
+1. Ouvrez l'éditeur SQL et exécutez `supabase/migrations/20261203230000_discipolat.sql`, puis `supabase/migrations/20261204091000_import_feuille.sql`.
+2. Dans Authentication → Providers → Email, désactivez **Confirm email**. Sinon l'inscription ne reçoit pas de session.
+3. Lancez l'action **Importer le classeur** sur `main`. Elle reprend la clé superviseur et le hash du code déjà présents dans le classeur, dans `private.secrets` seulement.
+4. Ouvrez l'application avec `?espace=` suivi de cette clé, une seule fois, sur le téléphone du superviseur.
 
 Les semaines et la clôture du dimanche à 20 h utilisent le fuseau **Africa/Douala**.
 
