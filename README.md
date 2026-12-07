@@ -38,14 +38,15 @@ Dans les réglages du dépôt, sans coller les valeurs ici :
 
 Si l'un manque, l'action s'arrête sans afficher la valeur. Si les tables n'existent pas, elle le dit et n'applique pas le SQL. `20261203230000_discipolat.sql` n'est pas idempotent : ne le relancez pas si les tables existent. `20261204091000_import_feuille.sql` peut être relancé.
 
-Les hash de code sont repris tels quels. La colonne Jeton, y compris `AdminJeton`, est ignorée. `SeuilActif`, `SeuilCritique`, `SemainesEssai` et `SemainesZone` vont dans `reglages`. `AdminPinHash`, `AdminPinSalt` et `CleSuperviseur` vont seulement dans `private.secrets`. Un numéro qui n'est pas au format camerounais est copié tel qu'il est dans le classeur.
+Les hash de code sont repris tels quels. La colonne Jeton, y compris `AdminJeton`, est ignorée. `SeuilActif`, `SeuilCritique`, `SemainesEssai` et `SemainesZone` vont dans `reglages`. `AdminPinHash`, `AdminPinSalt` et `CleSuperviseur` vont seulement dans `private.secrets`. Un numéro qui n'est pas au format camerounais est copié tel qu'il est dans le classeur. Deux fiches qui partagent un numéro reçoivent deux comptes : celle qui n'est pas « Non retenu » garde l'adresse tirée du numéro.
 
 Puis, une fois, dans le projet Supabase :
 
 1. Ouvrez l'éditeur SQL et exécutez `supabase/migrations/20261203230000_discipolat.sql`, puis `supabase/migrations/20261204091000_import_feuille.sql`.
 2. Dans Authentication → Providers → Email, désactivez **Confirm email**. Sinon l'inscription ne reçoit pas de session.
-3. Lancez l'action **Importer le classeur** sur `main`. Elle reprend la clé superviseur et le hash du code déjà présents dans le classeur, dans `private.secrets` seulement.
-4. Ouvrez l'application avec `?espace=` suivi de cette clé, une seule fois, sur le téléphone du superviseur.
+3. Lancez l'action **Importer le classeur** sur `main`. Elle copie `AdminPinHash`, `AdminPinSalt` et `CleSuperviseur` dans `private.secrets` seulement, et seulement si la cellule est remplie. Une valeur vide n'est pas écrite.
+4. Si `CleSuperviseur` est vide dans le classeur, dans l'éditeur SQL, connecté comme `postgres` : `select public.definir_cle_superviseur('une cle d au moins 8 caracteres');`
+5. Ouvrez l'application avec `?espace=` suivi de cette clé, une seule fois, sur le téléphone du superviseur. Si `AdminPinHash` est vide, le premier code à 4 chiffres devient le code superviseur.
 
 Les semaines et la clôture du dimanche à 20 h utilisent le fuseau **Africa/Douala**.
 

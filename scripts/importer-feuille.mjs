@@ -78,6 +78,41 @@ export function emailDisciple(telephone, id) {
   return 'd' + local + '@auth.discipolat.invalid';
 }
 
+/**
+ * Même règle que private.email_dans_lot.
+ * Deux fiches avec le même numéro ont chacune un compte : user_id est unique.
+ * La fiche qui n'est pas « Non retenu » garde l'adresse du numéro.
+ */
+export function emailsDuLot(disciples) {
+  const groupes = new Map();
+  for (const d of disciples) {
+    const base = emailDisciple(d.telephone, d.id);
+    if (!groupes.has(base)) groupes.set(base, []);
+    groupes.get(base).push(d);
+  }
+  const out = new Map();
+  for (const [base, rows] of groupes) {
+    const tries = [...rows].sort((a, b) => {
+      const ar = a.statut === 'Non retenu' ? 1 : 0;
+      const br = b.statut === 'Non retenu' ? 1 : 0;
+      if (ar !== br) return ar - br;
+      const ai = String(a.id);
+      const bi = String(b.id);
+      if (ai < bi) return -1;
+      if (ai > bi) return 1;
+      return 0;
+    });
+    tries.forEach((d, i) => {
+      if (i === 0) { out.set(d.id, base); return; }
+      const slug = String(d.id || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+      if (!slug) throw new Error('Numéro en double sans identifiant.');
+      const at = base.indexOf('@');
+      out.set(d.id, base.slice(0, at) + '.' + slug + base.slice(at));
+    });
+  }
+  return out;
+}
+
 function cell(row, nom) {
   return String(row[nom] == null ? '' : row[nom]).replace(/^'+/, '').trim();
 }
@@ -245,8 +280,10 @@ async function verifierSchema(url, cle) {
 async function creerComptes(url, cle, disciples) {
   let crees = 0;
   let deja = 0;
+  const emails = emailsDuLot(disciples);
   for (const d of disciples) {
-    const email = emailDisciple(d.telephone, d.id);
+    const email = emails.get(d.id);
+    if (!email) throw new Error('Numéro vide pour ' + (d.id || 'un disciple') + '.');
     const rep = await appel(url.replace(/\/$/, '') + '/auth/v1/admin/users', {
       method: 'POST',
       headers: {
