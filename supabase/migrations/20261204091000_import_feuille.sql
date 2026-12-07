@@ -125,6 +125,56 @@ language sql immutable as $$
   select lower(btrim(coalesce(p, ''))) in ('true', '1', 'oui', 'vrai')
 $$;
 
+-- Adresse technique du compte. Un numéro hors du format camerounais
+-- (9 chiffres commençant par 6) reste tel quel : l'adresse utilise alors tous ses chiffres.
+create or replace function private.email_import(p_telephone text, p_id text) returns text
+language plpgsql immutable as $$
+declare
+  tel text := private.telephone_cm(p_telephone);
+  local text;
+begin
+  if tel <> '' then return private.email_disciple(tel); end if;
+  local := nullif(private.chiffres(p_telephone), '');
+  if local is null then
+    local := nullif(regexp_replace(lower(coalesce(p_id, '')), '[^a-z0-9]', '', 'g'), '');
+  end if;
+  if local is null then
+    raise exception 'Numéro vide.';
+  end if;
+  return 'd' || local || '@auth.discipolat.invalid';
+end $$;
+
+-- Deux fiches, un même numéro : chacune a son compte (user_id est unique).
+-- La fiche qui n'est pas « Non retenu » garde l'adresse du numéro.
+create or replace function private.email_dans_lot(p_disciples jsonb, p_id text) returns text
+language plpgsql stable as $$
+declare
+  base text;
+  owner_id text;
+  slug text;
+begin
+  select private.email_import(value ->> 'telephone', value ->> 'id') into base
+  from jsonb_array_elements(coalesce(p_disciples, '[]'::jsonb))
+  where value ->> 'id' = p_id
+  limit 1;
+  if base is null then
+    raise exception 'Disciple absent du lot.';
+  end if;
+  select value ->> 'id' into owner_id
+  from jsonb_array_elements(coalesce(p_disciples, '[]'::jsonb))
+  where private.email_import(value ->> 'telephone', value ->> 'id') = base
+  order by (coalesce(value ->> 'statut', '') = 'Non retenu'), value ->> 'id'
+  limit 1;
+  if owner_id is not distinct from p_id then
+    return base;
+  end if;
+  slug := regexp_replace(lower(coalesce(p_id, '')), '[^a-z0-9]', '', 'g');
+  if slug = '' then
+    raise exception 'Numéro en double sans identifiant.';
+  end if;
+  return regexp_replace(base, '@', '.' || slug || '@');
+end $$;
+
 create or replace function public.importer_feuille(p jsonb) returns jsonb
 language plpgsql
 security definer
@@ -134,6 +184,7 @@ declare
   e jsonb;
   uid uuid;
   tel text;
+  affiche text;
   sem date;
   n_disciples integer := 0;
   n_suivi integer := 0;
@@ -166,13 +217,15 @@ begin
       raise exception 'Code manquant pour %.', e ->> 'id';
     end if;
     tel := private.telephone_cm(e ->> 'telephone');
-    if tel = '' then
-      raise exception 'Numéro illisible pour %.', e ->> 'id';
+    affiche := btrim(regexp_replace(coalesce(e ->> 'telephone', ''), '^''+', ''));
+    if tel <> '' then affiche := private.formater_tel(tel); end if;
+    if affiche = '' then
+      raise exception 'Numéro vide pour %.', e ->> 'id';
     end if;
     select d.user_id into uid from public.disciples d where d.id = e ->> 'id';
     if uid is null then
       select u.id into uid from auth.users u
-       where lower(u.email) = lower(private.email_disciple(tel));
+       where lower(u.email) = lower(private.email_dans_lot(coalesce(p -> 'disciples', '[]'::jsonb), e ->> 'id'));
     end if;
     if uid is null then
       raise exception 'Compte de connexion manquant pour %.', e ->> 'id';
@@ -184,7 +237,7 @@ begin
     ) values (
       e ->> 'id', uid,
       btrim(coalesce(e ->> 'prenom', '')), btrim(coalesce(e ->> 'nom', '')),
-      private.formater_tel(tel), e ->> 'statut',
+      affiche, e ->> 'statut',
       coalesce(private.importer_ts(e ->> 'dateInscription'), now()),
       private.importer_ts(e ->> 'dateValidation'),
       private.importer_date(e ->> 'finEssai'),
@@ -395,6 +448,8 @@ revoke all on function public.importer_feuille(jsonb) from public, anon, authent
 revoke all on function private.importer_ts(text) from public, anon, authenticated;
 revoke all on function private.importer_date(text) from public, anon, authenticated;
 revoke all on function private.importer_bool(text) from public, anon, authenticated;
+revoke all on function private.email_import(text, text) from public, anon, authenticated;
+revoke all on function private.email_dans_lot(jsonb, text) from public, anon, authenticated;
 
 do $$
 begin
