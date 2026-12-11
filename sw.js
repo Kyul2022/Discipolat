@@ -1,7 +1,7 @@
 // Garde la coquille de Discipolat en mémoire pour qu'elle s'ouvre tout de suite.
 // Les données viennent de Supabase, toujours en ligne. config.js n'est pas mis en mémoire :
 // il porte l'adresse publiée et doit suivre le dernier déploiement.
-var CACHE = 'pages-discipolat-v2';
+var CACHE = 'pages-discipolat-v3';
 var FILES = [
   'index.html',
   'classique.html',

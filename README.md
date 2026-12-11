@@ -14,6 +14,8 @@ Suivi des disciples : inscription, présences aux programmes, suivi hebdomadaire
 
 Le code à 4 chiffres reste celui du disciple ou du superviseur. Il n'est pas le mot de passe du compte de connexion : ce mot de passe est un secret à usage unique, créé à chaque entrée, que la page ne montre pas.
 
+Le superviseur se connecte depuis l'écran d'accueil avec l'identifiant `admin` et le code à 4 chiffres.
+
 **Attention :** `github.io` est bloqué chez certains opérateurs mobiles. Si un disciple n'arrive pas à ouvrir l'application, c'est la première chose à vérifier (essayer en Wi-Fi ou avec un autre opérateur).
 
 ## Relier la base
@@ -45,8 +47,7 @@ Puis, une fois, dans le projet Supabase :
 1. Ouvrez l'éditeur SQL et exécutez `supabase/migrations/20261203230000_discipolat.sql`, puis `supabase/migrations/20261204091000_import_feuille.sql`.
 2. Dans Authentication → Providers → Email, désactivez **Confirm email**. Sinon l'inscription ne reçoit pas de session.
 3. Lancez l'action **Importer le classeur** sur `main`. Elle copie `AdminPinHash`, `AdminPinSalt` et `CleSuperviseur` dans `private.secrets` seulement, et seulement si la cellule est remplie. Une valeur vide n'est pas écrite.
-4. Si `CleSuperviseur` est vide dans le classeur, dans l'éditeur SQL, connecté comme `postgres` : `select public.definir_cle_superviseur('une cle d au moins 8 caracteres');`
-5. Ouvrez l'application avec `?espace=` suivi de cette clé, une seule fois, sur le téléphone du superviseur. Si `AdminPinHash` est vide, le premier code à 4 chiffres devient le code superviseur.
+4. Exécutez `supabase/migrations/20261211150000_login_admin_accueil.sql` dans l'éditeur SQL (il peut être relancé). Le superviseur se connecte ensuite depuis l'écran d'accueil avec l'identifiant `admin` et le code à 4 chiffres. Si `AdminPinHash` est vide, le premier code à 4 chiffres devient le code superviseur.
 
 Les semaines et la clôture du dimanche à 20 h utilisent le fuseau **Africa/Douala**.
 
