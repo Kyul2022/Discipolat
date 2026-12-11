@@ -426,7 +426,8 @@
       </div>
       <form id="loginForm" class="stack" novalidate>
         <div class="field"><label for="loginTel">Votre numéro de téléphone</label>
-          <input id="loginTel" type="tel" inputmode="tel" autocomplete="tel" maxlength="20" placeholder="Ex : 6 71 23 45 67"></div>
+          <input id="loginTel" type="text" autocomplete="tel" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20" placeholder="Ex : 6 71 23 45 67">
+          <p class="hint">Le superviseur entre l'identifiant admin, puis son code.</p></div>
         <p class="error-text" id="loginError"></p>
         <button class="big-btn violet" type="submit">Continuer</button>
       </form>
@@ -813,7 +814,7 @@
     else if (c.length === 12 && c.indexOf('237') === 0) c = c.slice(3);
     return /^6[0-9]{8}$/.test(c);
   }
-  // Le lien « Espace Superviseur » n'apparaît qu'avec l'adresse réservée au superviseur (…/exec?espace=…)
+  // Le lien « Espace Superviseur » reste caché. L'écran d'accueil accepte l'identifiant admin.
   var espaceSuperviseur = '';
 
   /* ---------- Outils ---------- */
@@ -1004,6 +1005,7 @@
   el('loginForm').addEventListener('submit', function(e){
     e.preventDefault();
     var t = el('loginTel').value.trim();
+    if (/^admin$/i.test(t)) { el('loginError').textContent = ''; openPin('login', 'admin', 'Superviseur'); return; }
     if (!telValide(t)) { el('loginError').textContent = MSG_TEL; return; }
     el('loginError').textContent = '';
     loginTel = t;
@@ -1334,7 +1336,7 @@
       return;
     }
     pinBusy = true;
-    var connexion = pinSlug === 'admin' ? call('loginOrRegister', 'admin', pin, espaceSuperviseur) : call('connexionTelephone', loginTel, pin);
+    var connexion = pinSlug === 'admin' ? call('loginOrRegister', 'admin', pin) : call('connexionTelephone', loginTel, pin);
     connexion.then(function(res){
       pinBusy = false;
       if (res.status === 'wrong_pin') { el('pinError').textContent = pinSlug === 'admin' ? 'Code incorrect, réessayez.' : 'Numéro ou code incorrect. Réessayez.'; shake(); pin = ''; dots(); return; }
@@ -2369,9 +2371,9 @@
   });
 
   /*
-   * Lien « Espace Superviseur » : seulement avec l'adresse réservée (…?espace=CLÉ).
-   * Sur la page GitHub, la clé est gardée sur l'appareil : l'icône installée (qui s'ouvre
-   * sans « ?espace= ») garde ainsi l'accès superviseur sur le téléphone du superviseur.
+   * Le lien « Espace Superviseur » reste caché pour les disciples.
+   * L'ancienne adresse, si elle est déjà sur l'appareil, peut encore afficher ce lien.
+   * La connexion elle-même se fait depuis l'écran d'accueil (identifiant admin, puis le code).
    */
   var CLE_ESPACE = 'discipolat_espace';
   function majLienSuperviseur(){ el('adminLinkRow').hidden = !espaceSuperviseur; }
