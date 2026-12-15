@@ -117,12 +117,12 @@
   /* Formulaire */
   .field{display:flex;flex-direction:column;gap:6px;}
   .field label{font-size:.8rem;font-weight:900;color:var(--ink-2);}
-  .field input,.field select,textarea{
+  .field input:not([type="checkbox"]):not([type="radio"]),.field select,textarea{
     width:100%;border:2px solid var(--border);border-radius:14px;padding:12px 14px;font-family:inherit;font-size:1rem;
     background:var(--surface);color:var(--ink);font-weight:700;
   }
   textarea{min-height:76px;resize:vertical;font-size:.92rem;}
-  .field input:focus,.field select:focus,textarea:focus{outline:none;border-color:var(--violet);}
+  .field input:not([type="checkbox"]):not([type="radio"]):focus,.field select:focus,textarea:focus{outline:none;border-color:var(--violet);}
   .hint{font-size:.78rem;color:var(--muted);font-weight:700;margin:0;}
 
   /* Code PIN */
@@ -213,12 +213,12 @@
 
   .check-list{display:flex;flex-direction:column;gap:8px;}
   .check-row{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;border:2px solid var(--border);background:var(--surface);
-    cursor:pointer;width:100%;text-align:left;color:var(--ink);font-size:.93rem;font-weight:800;}
-  .check-row[disabled]{cursor:default;}
+    cursor:pointer;width:100%;text-align:left;color:var(--ink);font-size:.93rem;font-weight:800;touch-action:manipulation;}
+  .check-row:has(input:disabled){cursor:default;}
   .check-row .row-text{flex:1;min-width:0;}
   .check-row.on{background:var(--mint-soft);border-color:var(--mint);}
-  .checkbox{width:28px;height:28px;border-radius:9px;border:2.5px solid var(--border);flex-shrink:0;display:flex;align-items:center;justify-content:center;font-weight:900;color:#fff;background:var(--surface);}
-  .check-row.on .checkbox{background:var(--mint);border-color:var(--mint);animation:pop .35s ease;}
+  .check-row input[type="checkbox"]{width:28px;height:28px;margin:0;flex-shrink:0;accent-color:var(--mint);cursor:pointer;}
+  .check-row input[type="checkbox"]:disabled{cursor:default;}
 
   .day-row{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;}
   .day-btn{aspect-ratio:1/1.15;border-radius:14px;border:2.5px solid var(--border);background:var(--surface);color:var(--ink-2);
@@ -1061,12 +1061,32 @@
     if (champ === 'impact') el('regImpactWrap').hidden = v !== 'Oui';
     if (champ === 'disciples') el('regDisciplesWrap').hidden = v !== 'Oui';
   }
+  /** Case réelle : le clic coche l'input. onChange reçoit l'état après le clic. */
+  function ligneCase(label, checked, disabled, onChange){
+    var r = document.createElement('label');
+    r.className = 'check-row' + (checked ? ' on' : '');
+    var box = document.createElement('input');
+    box.type = 'checkbox'; box.checked = !!checked; box.disabled = !!disabled;
+    var text = document.createElement('span');
+    text.className = 'row-text'; text.textContent = label;
+    r.appendChild(box); r.appendChild(text);
+    box.addEventListener('change', function(){
+      r.classList.toggle('on', box.checked);
+      if (onChange) onChange(box.checked, box);
+    });
+    return r;
+  }
+  function majCase(r, on){
+    var box = r.querySelector('input[type="checkbox"]');
+    if (box) box.checked = !!on;
+    r.classList.toggle('on', !!on);
+  }
   function cocherFormation(f, on){
     fiche.formations = fiche.formations.filter(function(x){ return x !== f; });
     if (on) fiche.formations.push(f);
     Array.prototype.forEach.call(el('regFormations').children, function(r){
       if (r.dataset.f !== f) return;
-      r.classList.toggle('on', on); r.querySelector('.checkbox').textContent = on ? '✓' : ''; r.setAttribute('aria-pressed', on ? 'true' : 'false');
+      majCase(r, on);
     });
   }
   function cocherDep(f, on){
@@ -1074,7 +1094,7 @@
     if (on) fiche.deps.push(f);
     Array.prototype.forEach.call(el('regDeps').children, function(r){
       if (r.dataset.f !== f) return;
-      r.classList.toggle('on', on); r.querySelector('.checkbox').textContent = on ? '✓' : ''; r.setAttribute('aria-pressed', on ? 'true' : 'false');
+      majCase(r, on);
     });
     if (f === AUTRE_DEP) el('regDepAutreWrap').hidden = !on;
   }
@@ -1096,15 +1116,13 @@
       });
     });
     FORMATIONS.forEach(function(f){
-      var r = document.createElement('button'); r.type = 'button'; r.className = 'check-row'; r.dataset.f = f; r.setAttribute('aria-pressed', 'false');
-      r.innerHTML = '<span class="checkbox"></span><span class="row-text">' + esc(f) + '</span>';
-      r.addEventListener('click', function(){ cocherFormation(f, !r.classList.contains('on')); });
+      var r = ligneCase(f, false, false, function(on){ cocherFormation(f, on); });
+      r.dataset.f = f;
       el('regFormations').appendChild(r);
     });
     DEPARTEMENTS.concat([AUTRE_DEP]).forEach(function(f){
-      var r = document.createElement('button'); r.type = 'button'; r.className = 'check-row'; r.dataset.f = f; r.setAttribute('aria-pressed', 'false');
-      r.innerHTML = '<span class="checkbox"></span><span class="row-text">' + esc(f) + '</span>';
-      r.addEventListener('click', function(){ cocherDep(f, !r.classList.contains('on')); });
+      var r = ligneCase(f, false, false, function(on){ cocherDep(f, on); });
+      r.dataset.f = f;
       el('regDeps').appendChild(r);
     });
     el('progEgliseAdd').addEventListener('click', function(){ ajouterLigneProgramme(); });
@@ -1166,7 +1184,8 @@
     fiche = { baptise: '', star: '', impact: '', disciples: '', formations: [], deps: [] };
     el('regEglise').value = ''; el('regEgliseAutre').value = ''; el('regDepAutre').value = ''; el('regImpact').value = ''; el('regDisciples').value = '';
     Array.prototype.forEach.call(document.querySelectorAll('#ficheBlock .choice, #regFormations .check-row, #regDeps .check-row'), function(x){
-      x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); var c = x.querySelector('.checkbox'); if (c) c.textContent = '';
+      x.classList.remove('on'); x.setAttribute('aria-pressed', 'false');
+      var c = x.querySelector('input[type="checkbox"]'); if (c) c.checked = false;
     });
     ['regEgliseAutreWrap', 'regStarWrap', 'regDepAutreWrap', 'regImpactWrap', 'regDisciplesWrap', 'progEgliseWrap'].forEach(hide);
     progEtat = 'aucune'; progDemande++;
@@ -1463,6 +1482,8 @@
     return '';
   }
 
+  // null : pas encore de ligne. false seulement si la semaine est validée ou trop ancienne.
+  function ouvert(v){ return v.editable !== false; }
   function renderWeek(v){
     if (v.groupe === undefined && dWeek) v.groupe = dWeek.groupe;
     dWeek = v; dOffset = v.offsetWeeks;
@@ -1470,7 +1491,7 @@
     el('dWeekLabel').textContent = v.label;
     el('dNext').disabled = v.offsetWeeks >= 0;
     el('dPrev').disabled = !v.canGoBack;
-    el('roChip').hidden = v.editable;
+    el('roChip').hidden = ouvert(v);
 
     var verse = VERSES[Math.floor(Date.now() / 86400000) % VERSES.length];
     el('verseText').textContent = '« ' + verse.t + ' »'; el('verseRef').textContent = verse.r;
@@ -1512,8 +1533,8 @@
       el('autresEns').value = a.enseignements; el('autresProg').value = a.programmes; autresModifies = false;
     }
     autresSemaine = v.weekId;
-    el('autresEns').disabled = el('autresProg').disabled = !v.editable;
-    el('autresSave').hidden = !v.editable;
+    el('autresEns').disabled = el('autresProg').disabled = !ouvert(v);
+    el('autresSave').hidden = !ouvert(v);
   }
   ['autresEns', 'autresProg'].forEach(function(id){ el(id).addEventListener('input', function(){ autresModifies = true; }); });
   el('autresSave').addEventListener('click', function(){
@@ -1537,7 +1558,7 @@
       var row = card.querySelector('.day-row');
       var peutMotif = false;
       c.jours.forEach(function(fait, i){
-        var b = document.createElement('button');
+        var b = document.createElement('button'); b.type = 'button';
         if (!c.prevus[i]) { b.className = 'day-btn off'; b.disabled = true; b.setAttribute('aria-hidden', 'true'); row.appendChild(b); return; }
         var future = i > v.jourCourant, st = dayState(c, i);
         b.className = 'day-btn' + (st ? ' ' + st : '') + (future ? ' future' : '') + (v.offsetWeeks === 0 && i === v.jourCourant ? ' today' : '');
@@ -1545,7 +1566,7 @@
         b.innerHTML = JOUR_LETTRE[i] + '<small>' + mark + '</small>';
         b.setAttribute('aria-label', JOUR_NOM[i] + (st === 'on' ? ' : fait' : st === 'excused' ? ' : absence acceptée' : st === 'pending' ? ' : motif en attente' : ''));
         b.setAttribute('aria-pressed', fait ? 'true' : 'false');
-        b.disabled = !v.editable || future || st === 'excused';
+        b.disabled = !ouvert(v) || future || st === 'excused';
         if (!fait && !future && st !== 'excused') peutMotif = true;
         if (!b.disabled) b.addEventListener('click', function(){
           var nv = !b.classList.contains('on');
@@ -1556,7 +1577,7 @@
       });
       var notes = c.absences.map(function(a, i){ return a && !c.jours[i] ? '<span class="abs-note ' + esc(a.etat.split(' ')[0]) + '">' + JOUR_NOM[i] + ' : ' + esc(a.motif) + ' · ' + esc(a.etat.toLowerCase()) + '</span>' : ''; }).filter(String);
       if (notes.length) { var n = document.createElement('div'); n.className = 'prog-actions'; n.innerHTML = notes.join(''); card.appendChild(n); }
-      if (v.editable && peutMotif) {
+      if (ouvert(v) && peutMotif) {
         var l = document.createElement('button'); l.className = 'abs-link'; l.textContent = "Un jour manqué ? Indiquer un motif d'absence";
         l.addEventListener('click', function(){ openAbsence({ critere: c.id, label: c.label, jour: true, c: c }); });
         card.appendChild(l);
@@ -1576,16 +1597,9 @@
         '<span class="m-pill' + (done === c.elements.length ? ' done' : '') + '">' + done + '/' + c.elements.length + '</span></div><div class="check-list"></div>';
       var list = card.querySelector('.check-list');
       c.elements.forEach(function(e, i){
-        var r = document.createElement('button');
-        r.className = 'check-row' + (e.fait ? ' on' : '');
-        r.disabled = !v.editable;
-        r.setAttribute('aria-pressed', e.fait ? 'true' : 'false');
-        r.innerHTML = '<span class="checkbox">' + (e.fait ? '✓' : '') + '</span><span class="row-text">' + esc(e.label) + '</span>';
-        if (v.editable) r.addEventListener('click', function(){
-          var nv = !r.classList.contains('on');
-          r.classList.toggle('on', nv); r.querySelector('.checkbox').textContent = nv ? '✓' : '';
-          send(call('setCritereSemaine', session.token, dOffset, c.id, i, nv), r);
-        });
+        var r = ligneCase(e.label, !!e.fait, !ouvert(v), ouvert(v) ? function(nv, box){
+          send(call('setCritereSemaine', session.token, dOffset, c.id, i, nv), box);
+        } : null);
         list.appendChild(r);
       });
       wl.appendChild(card);
@@ -1607,8 +1621,8 @@
       var r = document.createElement('div'); r.className = 'prog-row' + (p.present ? ' on' : '') + (excused ? ' excused' : '');
       var sous = (p.type === 'optionnel' ? 'Programme optionnel' + (p.date ? ' · ' + p.date : '') : p.horaire) + (p.aVenir ? ' · à venir' : '');
       r.innerHTML = '<div class="prog-top"><span class="prog-name">' + esc(p.nom) + '<span>' + esc(sous) + '</span></span>' +
-        '<button class="tog" data-k="present"' + (v.editable && !excused && !p.aVenir ? '' : ' disabled') + '>' + (p.present ? '✓ ' : '') + 'Présent</button>' +
-        '<button class="tog late" data-k="heure"' + (v.editable && p.present ? '' : ' disabled') + '>' + (p.alHeure ? '✓ ' : '') + "À l'heure</button></div>";
+        '<button type="button" class="tog" data-k="present"' + (ouvert(v) && !excused && !p.aVenir ? '' : ' disabled') + '>' + (p.present ? '✓ ' : '') + 'Présent</button>' +
+        '<button type="button" class="tog late" data-k="heure"' + (ouvert(v) && p.present ? '' : ' disabled') + '>' + (p.alHeure ? '✓ ' : '') + "À l'heure</button></div>";
       var tp = r.querySelector('[data-k=present]'), th = r.querySelector('[data-k=heure]');
       tp.classList.toggle('on', p.present); th.classList.toggle('on', p.alHeure);
       tp.setAttribute('aria-pressed', p.present ? 'true' : 'false'); th.setAttribute('aria-pressed', p.alHeure ? 'true' : 'false');
@@ -1618,7 +1632,7 @@
       if (!p.present && !p.aVenir) {
         var act = document.createElement('div'); act.className = 'prog-actions';
         if (p.absence) act.innerHTML = '<span class="abs-note ' + esc(p.absence.etat.split(' ')[0]) + '">Absence : ' + esc(p.absence.motif) + ' · ' + esc(p.absence.etat.toLowerCase()) + '</span>';
-        if (v.editable && !excused) {
+        if (ouvert(v) && !excused) {
           var l = document.createElement('button'); l.className = 'abs-link';
           l.textContent = p.absence ? 'Modifier le motif' : "Absent(e) ? Indiquer un motif";
           l.addEventListener('click', function(){ openAbsence({ critere: 'programmes', element: p.id, label: p.nom, absence: p.absence }); });
@@ -2229,12 +2243,12 @@
           c.jours.map(function(f, i){
             if (!c.prevus[i]) return '<span class="day-btn off"></span>';
             var st = dayState(c, i);
-            return '<button class="day-btn' + (st ? ' ' + st : '') + '" data-t="jour" data-c="' + esc(c.id) + '" data-e="' + JOURS[i] + '" data-v="' + (f ? 1 : 0) + '" aria-label="' + JOUR_NOM[i] + '">' +
+            return '<button type="button" class="day-btn' + (st ? ' ' + st : '') + '" data-t="jour" data-c="' + esc(c.id) + '" data-e="' + JOURS[i] + '" data-v="' + (f ? 1 : 0) + '" aria-label="' + JOUR_NOM[i] + '">' +
               JOUR_LETTRE[i] + '<small>' + (f ? '✓' : absMark(c.absences[i])) + '</small></button>'; }).join('') + '</div></div>');
       });
       v.criteresSemaine.forEach(function(c){
         h.push('<div class="detail-sec"><h4>' + esc(c.label) + '</h4><div class="check-list">' +
-          c.elements.map(function(e2, i){ return '<button class="check-row' + (e2.fait ? ' on' : '') + '" data-t="semaine" data-c="' + esc(c.id) + '" data-e="' + i + '" data-v="' + (e2.fait ? 1 : 0) + '"><span class="checkbox">' + (e2.fait ? '✓' : '') + '</span><span class="row-text">' + esc(e2.label) + '</span></button>'; }).join('') +
+          c.elements.map(function(e2, i){ return '<label class="check-row' + (e2.fait ? ' on' : '') + '"><input type="checkbox" data-t="semaine" data-c="' + esc(c.id) + '" data-e="' + i + '"' + (e2.fait ? ' checked' : '') + '><span class="row-text">' + esc(e2.label) + '</span></label>'; }).join('') +
           '</div></div>');
       });
       if (v.programmes) {
@@ -2242,8 +2256,8 @@
           v.programmes.liste.map(function(p){
             var ab = p.absence && !p.present ? '<span class="abs-note ' + esc(p.absence.etat.split(' ')[0]) + '">' + esc(p.absence.motif) + ' · ' + esc(p.absence.etat.toLowerCase()) + '</span>' : '';
             return '<div class="prog-row' + (p.present ? ' on' : '') + '"><div class="prog-top"><span class="prog-name">' + esc(p.nom) + '<span>' + esc(p.type === 'optionnel' ? 'Optionnel · ' + p.date : p.horaire) + '</span></span>' +
-              '<button class="tog' + (p.present ? ' on' : '') + '" data-t="present" data-e="' + esc(p.id) + '" data-v="' + (p.present ? 1 : 0) + '">' + (p.present ? '✓ ' : '') + 'Présent</button>' +
-              '<button class="tog late' + (p.alHeure ? ' on' : '') + '" data-t="alHeure" data-e="' + esc(p.id) + '" data-v="' + (p.alHeure ? 1 : 0) + '">' + (p.alHeure ? '✓ ' : '') + 'À l\'heure</button></div>' + (ab ? '<div class="prog-actions">' + ab + '</div>' : '') + '</div>';
+              '<button type="button" class="tog' + (p.present ? ' on' : '') + '" data-t="present" data-e="' + esc(p.id) + '" data-v="' + (p.present ? 1 : 0) + '">' + (p.present ? '✓ ' : '') + 'Présent</button>' +
+              '<button type="button" class="tog late' + (p.alHeure ? ' on' : '') + '" data-t="alHeure" data-e="' + esc(p.id) + '" data-v="' + (p.alHeure ? 1 : 0) + '">' + (p.alHeure ? '✓ ' : '') + 'À l\'heure</button></div>' + (ab ? '<div class="prog-actions">' + ab + '</div>' : '') + '</div>';
           }).join('') + '</div></div>');
       }
       if (v.autres && (v.autres.enseignements || v.autres.programmes)) {
@@ -2274,9 +2288,11 @@
     if (el('detPrev')) el('detPrev').addEventListener('click', function(){ openDetail(d.slug, detOffset - 1); });
     if (el('detNext')) el('detNext').addEventListener('click', function(){ if (detOffset < 0) openDetail(d.slug, detOffset + 1); });
     Array.prototype.forEach.call(el('detBody').querySelectorAll('[data-t]'), function(b){
-      b.addEventListener('click', function(){
+      var estCase = b.type === 'checkbox';
+      b.addEventListener(estCase ? 'change' : 'click', function(){
         b.disabled = true; correctionsEnCours++; correctionsDuLot++;
-        var cible = { type: b.dataset.t, critere: b.dataset.c || null, element: b.dataset.e, valeur: b.dataset.v !== '1' };
+        if (estCase) { var row = b.closest('.check-row'); if (row) row.classList.toggle('on', b.checked); }
+        var cible = { type: b.dataset.t, critere: b.dataset.c || null, element: b.dataset.e, valeur: estCase ? b.checked : b.dataset.v !== '1' };
         call('corrigerCase', session.token, d.slug, detOffset, cible).then(finCorrection)
           .catch(function(e2){ showErr(e2); finCorrection(null); });
       });
