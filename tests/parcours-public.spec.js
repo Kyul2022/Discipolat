@@ -132,7 +132,7 @@ test('parcours public : accueil, téléphone, admin, navigation, cases', async (
   await accueil(page);
   await expect(page.getByRole('heading', { name: 'Discipolat' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Je m\'inscris' })).toBeVisible();
-  await expect(page.getByText('Le superviseur entre l\'identifiant admin')).toBeVisible();
+  await expect(page.getByText('Le superviseur entre l\'identifiant admin')).toHaveCount(0);
 
   for (const mauvais of ['', '123', '512345678', '67123456', 'adminn']) {
     await envoyerIdentifiant(page, mauvais);
@@ -248,6 +248,48 @@ test('parcours public : accueil, téléphone, admin, navigation, cases', async (
   await page.locator('#regBack').click();
   await expect(page.locator('#view-select')).toBeVisible();
   await retourAccueil(page);
+});
+
+test('identifiant admin et le code ouvrent l\'espace superviseur', async ({ page }) => {
+  page.repondreAppel = (body) => {
+    if (body.fn === 'loginOrRegister') {
+      return { status: 'ok', token: 'jeton-admin', role: 'admin', name: 'Superviseur', slug: 'admin' };
+    }
+    if (body.fn === 'getAdminDashboard') {
+      return {
+        offsetWeeks: 0,
+        label: 'Semaine du 15/12',
+        canGoBack: false,
+        average: 0,
+        enCours: true,
+        vert: 0,
+        orange: 0,
+        rouge: 0,
+        joursEcoules: 2,
+        seuilActif: 75,
+        seuilCritique: 50,
+        enAttente: 0,
+        absencesEnAttente: 0,
+        alertes: [],
+        aValider: 0,
+        rows: [],
+        autres: [],
+        teamHistory: [],
+      };
+    }
+    return null;
+  };
+  await accueil(page);
+  await envoyerIdentifiant(page, 'admin');
+  await expect(page.locator('#pinTitle')).toHaveText('Espace Superviseur');
+  for (const chiffre of ['1', '2', '3', '4']) {
+    await page.locator('#keypad').getByRole('button', { name: chiffre, exact: true }).click();
+  }
+  await expect(page.locator('#view-admin')).toBeVisible();
+  await expect(page.locator('#topHello')).toHaveText('Espace');
+  await expect(page.locator('#topName')).toHaveText('Superviseur');
+  const login = page.appels.find((a) => a.fn === 'loginOrRegister');
+  expect(login.args).toEqual(['admin', '1234']);
 });
 
 test('classique.html ouvre l\'accueil', async ({ page }) => {
