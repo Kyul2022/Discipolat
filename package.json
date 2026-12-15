@@ -1,0 +1,11 @@
+{
+  "name": "discipolat",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:parcours": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.0"
+  }
+}
