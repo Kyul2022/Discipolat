@@ -360,3 +360,26 @@ test('le superviseur corrige une case et un programme, sans code', async ({ page
   await page.locator('#detBody [data-t="jour"]').first().click();
   await expect.poll(() => page.appels.some((a) => a.fn === 'corrigerCase' && a.args[3].type === 'jour' && a.args[3].element === 'Lun' && a.args[3].valeur === true)).toBe(true);
 });
+
+test('une semaine sans ligne reste modifiable', async ({ page }) => {
+  page.repondreAppel = (body) => (body.fn === 'setCritereSemaine' ? semaineVide() : null);
+  await accueil(page);
+  const sansLigne = semaineVide();
+  sansLigne.editable = null;
+  await page.evaluate((v) => {
+    session = { token: 'session-locale', role: 'disciple' };
+    goto('view-disciple');
+    renderWeek(v);
+  }, sansLigne);
+  await expect(page.locator('#roChip')).toBeHidden();
+  const box = page.locator('#weeklyList input[type="checkbox"]');
+  await expect(box).toBeEnabled();
+  await box.click();
+  await expect.poll(() => page.appels.some((a) => a.fn === 'setCritereSemaine' && a.args[4] === true)).toBe(true);
+  const fermee = semaineVide();
+  fermee.editable = false;
+  await page.evaluate((v) => renderWeek(v), fermee);
+  await expect(page.locator('#weeklyList input[type="checkbox"]')).toBeDisabled();
+  await expect(page.locator('#roChip')).toBeVisible();
+  await expect(page.locator('#progList [data-k="present"]')).toBeDisabled();
+});

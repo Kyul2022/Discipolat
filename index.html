@@ -1482,6 +1482,8 @@
     return '';
   }
 
+  // null : pas encore de ligne. false seulement si la semaine est validée ou trop ancienne.
+  function ouvert(v){ return v.editable !== false; }
   function renderWeek(v){
     if (v.groupe === undefined && dWeek) v.groupe = dWeek.groupe;
     dWeek = v; dOffset = v.offsetWeeks;
@@ -1489,7 +1491,7 @@
     el('dWeekLabel').textContent = v.label;
     el('dNext').disabled = v.offsetWeeks >= 0;
     el('dPrev').disabled = !v.canGoBack;
-    el('roChip').hidden = v.editable;
+    el('roChip').hidden = ouvert(v);
 
     var verse = VERSES[Math.floor(Date.now() / 86400000) % VERSES.length];
     el('verseText').textContent = '« ' + verse.t + ' »'; el('verseRef').textContent = verse.r;
@@ -1531,8 +1533,8 @@
       el('autresEns').value = a.enseignements; el('autresProg').value = a.programmes; autresModifies = false;
     }
     autresSemaine = v.weekId;
-    el('autresEns').disabled = el('autresProg').disabled = !v.editable;
-    el('autresSave').hidden = !v.editable;
+    el('autresEns').disabled = el('autresProg').disabled = !ouvert(v);
+    el('autresSave').hidden = !ouvert(v);
   }
   ['autresEns', 'autresProg'].forEach(function(id){ el(id).addEventListener('input', function(){ autresModifies = true; }); });
   el('autresSave').addEventListener('click', function(){
@@ -1564,7 +1566,7 @@
         b.innerHTML = JOUR_LETTRE[i] + '<small>' + mark + '</small>';
         b.setAttribute('aria-label', JOUR_NOM[i] + (st === 'on' ? ' : fait' : st === 'excused' ? ' : absence acceptée' : st === 'pending' ? ' : motif en attente' : ''));
         b.setAttribute('aria-pressed', fait ? 'true' : 'false');
-        b.disabled = !v.editable || future || st === 'excused';
+        b.disabled = !ouvert(v) || future || st === 'excused';
         if (!fait && !future && st !== 'excused') peutMotif = true;
         if (!b.disabled) b.addEventListener('click', function(){
           var nv = !b.classList.contains('on');
@@ -1575,7 +1577,7 @@
       });
       var notes = c.absences.map(function(a, i){ return a && !c.jours[i] ? '<span class="abs-note ' + esc(a.etat.split(' ')[0]) + '">' + JOUR_NOM[i] + ' : ' + esc(a.motif) + ' · ' + esc(a.etat.toLowerCase()) + '</span>' : ''; }).filter(String);
       if (notes.length) { var n = document.createElement('div'); n.className = 'prog-actions'; n.innerHTML = notes.join(''); card.appendChild(n); }
-      if (v.editable && peutMotif) {
+      if (ouvert(v) && peutMotif) {
         var l = document.createElement('button'); l.className = 'abs-link'; l.textContent = "Un jour manqué ? Indiquer un motif d'absence";
         l.addEventListener('click', function(){ openAbsence({ critere: c.id, label: c.label, jour: true, c: c }); });
         card.appendChild(l);
@@ -1595,7 +1597,7 @@
         '<span class="m-pill' + (done === c.elements.length ? ' done' : '') + '">' + done + '/' + c.elements.length + '</span></div><div class="check-list"></div>';
       var list = card.querySelector('.check-list');
       c.elements.forEach(function(e, i){
-        var r = ligneCase(e.label, !!e.fait, !v.editable, v.editable ? function(nv, box){
+        var r = ligneCase(e.label, !!e.fait, !ouvert(v), ouvert(v) ? function(nv, box){
           send(call('setCritereSemaine', session.token, dOffset, c.id, i, nv), box);
         } : null);
         list.appendChild(r);
@@ -1619,8 +1621,8 @@
       var r = document.createElement('div'); r.className = 'prog-row' + (p.present ? ' on' : '') + (excused ? ' excused' : '');
       var sous = (p.type === 'optionnel' ? 'Programme optionnel' + (p.date ? ' · ' + p.date : '') : p.horaire) + (p.aVenir ? ' · à venir' : '');
       r.innerHTML = '<div class="prog-top"><span class="prog-name">' + esc(p.nom) + '<span>' + esc(sous) + '</span></span>' +
-        '<button type="button" class="tog" data-k="present"' + (v.editable && !excused && !p.aVenir ? '' : ' disabled') + '>' + (p.present ? '✓ ' : '') + 'Présent</button>' +
-        '<button type="button" class="tog late" data-k="heure"' + (v.editable && p.present ? '' : ' disabled') + '>' + (p.alHeure ? '✓ ' : '') + "À l'heure</button></div>";
+        '<button type="button" class="tog" data-k="present"' + (ouvert(v) && !excused && !p.aVenir ? '' : ' disabled') + '>' + (p.present ? '✓ ' : '') + 'Présent</button>' +
+        '<button type="button" class="tog late" data-k="heure"' + (ouvert(v) && p.present ? '' : ' disabled') + '>' + (p.alHeure ? '✓ ' : '') + "À l'heure</button></div>";
       var tp = r.querySelector('[data-k=present]'), th = r.querySelector('[data-k=heure]');
       tp.classList.toggle('on', p.present); th.classList.toggle('on', p.alHeure);
       tp.setAttribute('aria-pressed', p.present ? 'true' : 'false'); th.setAttribute('aria-pressed', p.alHeure ? 'true' : 'false');
@@ -1630,7 +1632,7 @@
       if (!p.present && !p.aVenir) {
         var act = document.createElement('div'); act.className = 'prog-actions';
         if (p.absence) act.innerHTML = '<span class="abs-note ' + esc(p.absence.etat.split(' ')[0]) + '">Absence : ' + esc(p.absence.motif) + ' · ' + esc(p.absence.etat.toLowerCase()) + '</span>';
-        if (v.editable && !excused) {
+        if (ouvert(v) && !excused) {
           var l = document.createElement('button'); l.className = 'abs-link';
           l.textContent = p.absence ? 'Modifier le motif' : "Absent(e) ? Indiquer un motif";
           l.addEventListener('click', function(){ openAbsence({ critere: 'programmes', element: p.id, label: p.nom, absence: p.absence }); });
